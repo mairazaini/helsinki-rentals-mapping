@@ -275,7 +275,8 @@ def src_m2kodit(f, known):
         s = f.text(url)
         t = re.sub(r"(?is)<(script|style).*?</\1>", " ", s)
         t = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)))
-        m = re.search(r"(\d{5}) HELSINKI Vuokra ([\d\s]+) €/kk Asunto (\S+), Pinta-ala ([\d,]+) m² Vapautuminen (.{1,40}?) Vuokravakuus", t)
+        # A tag can sit between the address and the rent, such as "Senioriasunto" (a senior flat).
+        m = re.search(r"(\d{5}) HELSINKI (?:[^€]{1,40}? )?Vuokra ([\d\s]+) €/kk Asunto (\S+), Pinta-ala ([\d,]+) m² Vapautuminen (.{1,40}?) Vuokravakuus", t)
         if not m:
             return None
         avail = m.group(5).strip()
