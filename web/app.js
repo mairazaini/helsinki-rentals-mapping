@@ -266,7 +266,44 @@ function refreshListings() {
 
 // Light mode: lift the grey base map to near-white with soft green parks, so the rent colours and
 // pins carry the colour. Water stays the style's own neutral so it can't be read as a rent level.
+// The base map's place names, set the way Apple's maps set them: neighbourhoods in small, tracked,
+// upright capitals in the secondary label grey; towns and cities in normal case, near-black, cities
+// bold. Every label gets a crisp outline instead of a blurred one, so it reads over the rent colours.
+// Contrast: #6e6e73 on white 5.1:1 and #98989d on black 7.3:1 (secondary label colours).
+function appleLabels() {
+  const d = dark.matches;
+  const halo = d ? "#000000" : "#ffffff";
+  const set = (id, kind, prop, v) => { try { map[kind](id, prop, v); } catch { /* not in this style */ } };
+  for (const l of map.getStyle().layers) {
+    if (l.type !== "symbol") continue;
+    const id = l.id;
+    const district = ["label_other", "place_other", "place_suburb"].includes(id);
+    const place = /^(label_(village|town|city|city_capital)|place_(village|town|city|city_large))$/.test(id);
+    const water = /water_name/.test(id);
+    if (!district && !place && !water) continue;
+    set(id, "setPaintProperty", "text-halo-color", halo);
+    set(id, "setPaintProperty", "text-halo-width", 1.5);
+    set(id, "setPaintProperty", "text-halo-blur", 0);
+    if (district) {
+      set(id, "setLayoutProperty", "text-font", ["Noto Sans Bold"]);
+      set(id, "setLayoutProperty", "text-transform", "uppercase");
+      set(id, "setLayoutProperty", "text-letter-spacing", 0.08);
+      set(id, "setLayoutProperty", "text-size", ["interpolate", ["linear"], ["zoom"], 10, 10, 13, 11.5, 16, 13]);
+      set(id, "setPaintProperty", "text-color", d ? "#98989d" : "#6e6e73");
+    } else if (place) {
+      const big = /city/.test(id);
+      set(id, "setLayoutProperty", "text-font", [big ? "Noto Sans Bold" : "Noto Sans Regular"]);
+      set(id, "setLayoutProperty", "text-transform", "none");
+      set(id, "setLayoutProperty", "text-letter-spacing", 0);
+      set(id, "setPaintProperty", "text-color", d ? "#f2f2f7" : "#1c1c1e");
+    } else {
+      set(id, "setPaintProperty", "text-color", d ? "#64a8ff" : "#2c6bb5");   // water: blue, as in Apple's maps
+    }
+  }
+}
+
 function brightenBasemap() {
+  appleLabels();
   if (dark.matches) return;
   for (const l of map.getStyle().layers) {
     try {
