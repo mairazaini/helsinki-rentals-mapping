@@ -1,0 +1,36 @@
+# Local data: never publish.
+#   listings.sqlite3  listings collected from landlords' sites (personal use only under their
+#                     terms) and the flats you saved yourself
+#   pins.sqlite3      crowdsourced pins, with hashed IP addresses and edit-token hashes
+#   .salt             the secret used to hash IP addresses
+/data/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+.salt
+
+# Secrets, if you ever add any (API keys, deploy settings)
+.env
+.env.*
+*.pem
+*.key
+
+# Logs and screenshots of your local listings
+*.log
+*.png
+!web/**/*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

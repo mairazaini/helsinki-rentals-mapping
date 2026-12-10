@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="What Helsinki really pays in rent: official averages by postal code since 2015, and rents pinned by renters.">
+  <title>Vuokrakartta · Helsinki rent map</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map" role="region" aria-label="Map of Helsinki rents"></div>
+
+  <!-- Sidebar on wide layouts, bottom sheet on narrow ones -->
+  <aside id="panel" class="panel" data-detent="medium" aria-label="Rents">
+    <button class="grabber" id="grabber" aria-label="Resize panel"><span></span></button>
+
+    <header class="panel-head">
+      <div class="brand">
+        <h1>Vuokrakartta</h1>
+        <p class="sub" id="city-name">Helsinki</p>
+      </div>
+      <button class="icon-btn" id="about-btn" aria-label="About the data">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+      </button>
+    </header>
+
+    <div class="segmented" role="tablist" aria-label="View" id="mode-seg">
+      <button role="tab" aria-selected="true" data-mode="areas">Area Rents</button>
+      <button role="tab" aria-selected="false" data-mode="listings" hidden>Listings</button>
+      <button role="tab" aria-selected="false" data-mode="pins">Pinned Rents</button>
+    </div>
+
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+      <input id="search" type="search" placeholder="Search area or postal code" autocomplete="off" aria-label="Search area or postal code">
+    </label>
+
+    <div class="panel-body" id="panel-body">
+      <!-- Area rents -->
+      <section id="view-areas" aria-label="Area rents">
+        <div class="row-between">
+          <h2 class="section-label" id="rooms-label">Flat size</h2>
+        </div>
+        <div class="segmented small" role="radiogroup" aria-labelledby="rooms-label" id="rooms-seg">
+          <button role="radio" aria-checked="true" data-rooms="1">Studio</button>
+          <button role="radio" aria-checked="false" data-rooms="2">2 Rooms</button>
+          <button role="radio" aria-checked="false" data-rooms="3">3+ Rooms</button>
+        </div>
+
+        <div class="city-card" id="city-card"></div>
+        <div class="city-card latest" id="latest-card" hidden></div>
+
+        <figure class="legend" aria-label="Map colour scale">
+          <figcaption>Average rent, €/m² per month</figcaption>
+          <div class="legend-scale" id="legend-scale"></div>
+          <div class="legend-nodata"><span class="swatch hatched"></span>Too few rentals to publish</div>
+        </figure>
+
+        <h2 class="section-label">Areas, most expensive first</h2>
+        <ul class="list" id="area-list"></ul>
+
+        <h2 class="section-label">Find flats for rent</h2>
+        <ul class="list links" id="site-list"></ul>
+        <h2 class="section-label">Landlords' own listings</h2>
+        <ul class="list links" id="landlord-list"></ul>
+        <p class="footnote">These open each site in a new tab. Vuokrakartta doesn't copy or store their listings.</p>
+      </section>
+
+      <!-- Area detail (place card) -->
+      <section id="view-area" hidden aria-live="polite"></section>
+
+      <!-- Pinned rents -->
+      <section id="view-pins" hidden aria-label="Pinned rents">
+        <p class="note crowd"><b>Crowdsourced.</b> Renters add these pins themselves, anonymously. They aren't checked against real contracts or listings, so treat each one as a single person's report.</p>
+        <div class="segmented small" role="radiogroup" aria-label="Show" id="status-seg">
+          <button role="radio" aria-checked="true" data-status="all">All</button>
+          <button role="radio" aria-checked="false" data-status="available">For Rent</button>
+          <button role="radio" aria-checked="false" data-status="rented">Rented</button>
+        </div>
+        <ul class="key" aria-label="Pin key">
+          <li><span class="pin-key available"></span>For rent now</li>
+          <li><span class="pin-key renting"></span>Rented, still lived in</li>
+          <li><span class="pin-key past"></span>Past rental, moved out</li>
+        </ul>
+        <p class="note" id="demo-note" hidden>Sample pins are showing because the site was started with <code>--demo</code>. They are made up, not real rents.</p>
+        <ul class="list" id="pin-list"></ul>
+      </section>
+
+      <!-- Listings collected on this computer (server.py --listings) -->
+      <section id="view-listings" hidden aria-label="Listings">
+        <p class="note"><b>Personal use, on this computer only.</b> From <span id="listing-sources"></span>. <span id="listing-updated"></span></p>
+        <div class="segmented small" role="radiogroup" aria-label="Show" id="lstatus-seg">
+          <button role="radio" aria-checked="true" data-lstatus="active">For Rent</button>
+          <button role="radio" aria-checked="false" data-lstatus="gone">Taken Down</button>
+          <button role="radio" aria-checked="false" data-lstatus="all">All</button>
+        </div>
+        <label class="select-row"><span>Source</span>
+          <select id="lsource"><option value="all">All sources</option><option value="saved">Saved by you</option></select></label>
+        <div class="city-card" id="listing-summary"></div>
+        <button class="btn tinted block" id="save-listing-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Save a Flat You Found Elsewhere</button>
+        <div class="row-between list-head">
+          <h2 class="section-label" id="listing-order">Cheapest first</h2>
+          <ul class="key inline" aria-label="Map key">
+            <li><span class="pin-key available"></span>For rent</li>
+            <li><span class="pin-key past"></span>Taken down</li>
+          </ul>
+        </div>
+        <ul class="list" id="listing-list"></ul>
+      </section>
+
+      <!-- Several listings at one map position -->
+      <section id="view-spot" hidden aria-live="polite"></section>
+
+      <!-- Listing detail -->
+      <section id="view-listing" hidden aria-live="polite"></section>
+
+      <!-- Pin detail -->
+      <section id="view-pin" hidden aria-live="polite"></section>
+
+      <footer class="panel-foot">
+        Area rents: Statistics Finland, CC BY 4.0. Pins are crowdsourced: renters add them anonymously.
+      </footer>
+    </div>
+  </aside>
+
+  <!-- Floating controls -->
+  <div class="top-actions">
+    <button class="btn prominent" id="add-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Pin Your Rent
+    </button>
+  </div>
+
+  <div class="timebar glass" id="timebar" role="group" aria-label="Quarter">
+    <button class="icon-btn play" id="play-btn" aria-label="Play rents over time">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="i-play"><path d="M8 5.5v13l10-6.5z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="i-pause"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+    <input type="range" id="quarter" min="0" max="43" value="43" step="1" aria-label="Quarter">
+    <output id="quarter-label" for="quarter">2025 Q4</output>
+  </div>
+
+  <!-- Placing a pin -->
+  <div class="crosshair" id="crosshair" hidden aria-hidden="true">
+    <svg viewBox="0 0 40 52"><path d="M20 50C20 50 4 31 4 19a16 16 0 0 1 32 0c0 12-16 31-16 31z"/><circle cx="20" cy="19" r="6"/></svg>
+  </div>
+  <div class="place-bar glass" id="place-bar" hidden role="dialog" aria-label="Place your pin">
+    <p id="place-text"><strong>Move the map</strong> so the pin sits on your street. We round it to about 100 m.</p>
+    <div class="place-actions">
+      <button class="btn" id="place-cancel">Cancel</button>
+      <button class="btn prominent" id="place-next">Use This Spot</button>
+    </div>
+  </div>
+
+  <!-- Add form sheet -->
+  <dialog id="add-dialog" class="sheet" aria-labelledby="add-title">
+    <form id="add-form" method="dialog" novalidate>
+      <header class="sheet-head">
+        <button type="button" class="btn plain" id="add-cancel">Cancel</button>
+        <h2 id="add-title">Pin Your Rent</h2>
+        <button type="submit" class="btn prominent small" id="add-submit">Add</button>
+      </header>
+
+      <div class="sheet-body">
+        <div class="segmented" role="radiogroup" aria-label="What are you adding" id="kind-seg">
+          <button type="button" role="radio" aria-checked="true" data-kind="tenant">I Rent or Rented</button>
+          <button type="button" role="radio" aria-checked="false" data-kind="listing">Flat for Rent</button>
+        </div>
+
+        <div class="group">
+          <div class="cell">
+            <span class="cell-label" id="f-rooms-label">Rooms</span>
+            <div class="segmented small inline" role="radiogroup" aria-labelledby="f-rooms-label" id="f-rooms">
+              <button type="button" role="radio" aria-checked="true" data-v="1">1</button>
+              <button type="button" role="radio" aria-checked="false" data-v="2">2</button>
+              <button type="button" role="radio" aria-checked="false" data-v="3">3+</button>
+            </div>
+          </div>
+          <label class="cell">
+            <span class="cell-label">Size</span>
+            <span class="cell-input"><input name="size_m2" type="number" inputmode="decimal" min="8" max="400" step="0.5" required placeholder="45"><span class="unit">m²</span></span>
+          </label>
+          <label class="cell">
+            <span class="cell-label">Monthly rent</span>
+            <span class="cell-input"><input name="rent_eur" type="number" inputmode="numeric" min="100" max="10000" step="1" required placeholder="1 050"><span class="unit">€</span></span>
+          </label>
+        </div>
+        <p class="hint" id="per-m2-hint">&nbsp;</p>
+
+        <div class="group" id="tenant-dates">
+          <label class="cell">
+            <span class="cell-label">Moved in</span>
+            <input name="start_date" type="date" required>
+          </label>
+          <label class="cell">
+            <span class="cell-label">I still live here</span>
+            <input type="checkbox" class="switch" id="still-here" checked>
+          </label>
+          <label class="cell" id="moved-out-cell" hidden>
+            <span class="cell-label">Moved out</span>
+            <input name="end_date" type="date">
+          </label>
+        </div>
+
+        <div class="group" id="listing-dates" hidden>
+          <label class="cell">
+            <span class="cell-label">Available from</span>
+            <input name="available_date" type="date">
+          </label>
+        </div>
+
+        <p class="hint">No name, address or contact details are collected. The pin is rounded to about 100 m. A flat for rent leaves the map after 45 days, or earlier when you mark it rented.</p>
+        <p class="error" id="add-error" role="alert"></p>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- About the data -->
+  <!-- Save a listing you found (Listings tab, this computer only) -->
+  <dialog id="save-dialog" class="sheet" aria-labelledby="save-title">
+    <form id="save-form" method="dialog" novalidate>
+      <header class="sheet-head">
+        <button type="button" class="btn plain" id="save-cancel">Cancel</button>
+        <h2 id="save-title">Save a Listing</h2>
+        <button type="submit" class="btn prominent small" id="save-submit">Save</button>
+      </header>
+      <div class="sheet-body">
+        <div class="group">
+          <label class="cell">
+            <span class="cell-label">Link</span>
+            <input name="url" type="url" inputmode="url" required placeholder="https://asunnot.oikotie.fi/…" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <p class="hint" id="save-site">&nbsp;</p>
+
+        <div class="segmented" role="radiogroup" aria-label="What is for rent" id="save-kind">
+          <button type="button" role="radio" aria-checked="true" data-kind="flat">Whole Flat</button>
+          <button type="button" role="radio" aria-checked="false" data-kind="room">Room in a Shared Flat</button>
+        </div>
+
+        <div class="group">
+          <div class="cell" id="save-rooms-cell">
+            <span class="cell-label" id="s-rooms-label">Rooms</span>
+            <div class="segmented small inline" role="radiogroup" aria-labelledby="s-rooms-label" id="s-rooms">
+              <button type="button" role="radio" aria-checked="true" data-v="1">1</button>
+              <button type="button" role="radio" aria-checked="false" data-v="2">2</button>
+              <button type="button" role="radio" aria-checked="false" data-v="3">3</button>
+              <button type="button" role="radio" aria-checked="false" data-v="4">4+</button>
+            </div>
+          </div>
+          <label class="cell">
+            <span class="cell-label">Size</span>
+            <span class="cell-input"><input name="size_m2" type="number" inputmode="decimal" min="8" max="400" step="0.5" placeholder="Optional"><span class="unit">m²</span></span>
+          </label>
+          <label class="cell">
+            <span class="cell-label">Monthly rent</span>
+            <span class="cell-input"><input name="rent_eur" type="number" inputmode="numeric" min="100" max="15000" step="1" required placeholder="1 050"><span class="unit">€</span></span>
+          </label>
+          <label class="cell">
+            <span class="cell-label">Available from</span>
+            <input name="available" type="date">
+          </label>
+        </div>
+        <p class="hint" id="save-hint">&nbsp;</p>
+        <p class="hint">Stays on this computer. Saving the same link again updates it and keeps its earlier price.</p>
+        <p class="error" id="save-error" role="alert"></p>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="about-dialog" class="sheet" aria-labelledby="about-title">
+    <form method="dialog">
+      <header class="sheet-head">
+        <span></span>
+        <h2 id="about-title">About the Data</h2>
+        <button class="btn plain bold" value="close">Done</button>
+      </header>
+      <div class="sheet-body prose">
+        <h3>Area rents</h3>
+        <p>Average rents per square metre for privately financed (non-subsidised) flats in each postal code area, 2015 Q1 to 2025 Q4. The Helsinki line is the official city figure, not an average of the areas shown, and its yearly change comes from the quality-adjusted rent index. Statistics Finland publishes them from the rental contracts it collects; areas with too few contracts are left out. From 2026 Statistics Finland only publishes four rent zones for Helsinki, so 2025 Q4 is the latest quarter by postal code.</p>
+        <p>The averages are not adjusted for the quality or age of flats. Read changes over time as a rough guide, not as a rent index.</p>
+        <p class="small">Source: Statistics Finland, rents of dwellings, tables 13eb and 11x4, and Paavo postal code areas 2026. Licensed CC BY 4.0.</p>
+        <h3>Pinned rents</h3>
+        <p>Renters add what they pay, and landlords or renters add flats that are for rent now. Pins are anonymous and checked only for plausible values, so treat single pins with care. Report a pin that looks wrong and it is hidden after three reports.</p>
+        <h3>Rental listing sites</h3>
+        <p>Listings are not copied from rental sites. Oikotie, Vuokraovi and Etuovi forbid automated collection by AI crawlers. To look for a flat, use them directly: see SOURCES.md in the project for the full list.</p>
+        <p class="small">Map data © OpenStreetMap contributors, tiles by OpenFreeMap.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="map-tip" id="map-tip" hidden></div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
